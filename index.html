@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Credit Ledger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a56db">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1b1f27;--mu:#667;--pr:#1a56db;--bd:#d8dde6;--rd:#c62828;--gr:#2e7d32}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1c2029;--tx:#e8ebf0;--mu:#9aa3b2;--bd:#323846;--pr:#6ea0ff;--rd:#ff8a80;--gr:#81c784}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,Arial;background:var(--bg);color:var(--tx);padding-bottom:70px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd)}
+nav button{flex:1;padding:14px 2px;border:0;background:none;color:var(--mu);font-size:13px}nav button.on{color:var(--pr);font-weight:700}
+main{max-width:760px;margin:auto;padding:12px}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
+button.b{padding:11px 16px;border:0;border-radius:8px;background:var(--pr);color:#fff;font-size:15px;margin-top:10px}button.g{background:none;color:var(--pr);border:1px solid var(--bd)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left}.r{text-align:right}.neg{color:var(--rd)}.pos{color:var(--gr)}
+.row{display:flex;gap:8px}.row>*{flex:1}#toast{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}
+h3{margin:4px 0 8px}small{color:var(--mu)}
+</style></head><body>
+<div id="toast"></div><main id="app">Loading…</main>
+<nav id="nav"></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ===== CONFIG: paste your deployed Apps Script URL and the same KEY used in Code.gs =====
+const URL_API='https://script.google.com/macros/s/AKfycbxwbb_1vo7yNsP7PeyOkQzO8xMIWAmtwBp0CRnGezbU1xWXQEzcrd9CU8Nrf7dG97wo5w/exec', KEY='Yahoo';
+// =======================================================================================
+let D={Salesmen:[],Routes:[],Shops:[],Transactions:[]},tab='entry',lastRoute='',sel='';
+const $=s=>document.querySelector(s),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fd=d=>d?d.slice(8,10)+'-'+M[+d.slice(5,7)-1]+'-'+d.slice(0,4):'-';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const inr=n=>Number(n).toLocaleString('en-IN');
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2500)};
+async function api(b){const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({key:KEY,...b})});const j=await r.json();if(j.error)throw j.error;return j}
+async function load(){try{D=await api({action:'all'});}catch(e){$('#app').innerHTML='<div class=card>Cannot connect: '+e+'<br>Check URL_API and KEY in index.html.</div>';return}render()}
+async function save(sheet,row){await api({action:'save',sheet,row})}
+const by=(a,id)=>a.find(x=>x.id===id)||{};
+const shopName=id=>by(D.Shops,id).name||'?';
+function bal(id){return D.Transactions.filter(t=>t.shopId===id).reduce((s,t)=>s+(t.type==='credit'?1:-1)*+t.amount,0)}
+const opts=(a,sel,ph)=>(ph?`<option value="">${ph}</option>`:'')+a.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${x.name}</option>`).join('');
+const act=()=>D.Shops.filter(s=>s.active!=='no');
+function render(){
+  $('#nav').innerHTML=[['entry','Entry'],['ledger','Ledger'],['due','Dues'],['rep','Reports'],['setup','Setup']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+  ({entry,ledger,due,rep,setup})[tab]();
+}
+// ---------- Entry ----------
+function entry(){
+  $('#app').innerHTML=`<div class=card><h3>New entry</h3>
+  <label>Route</label><select id=r onchange="lastRoute=this.value;entry()">${opts(D.Routes,lastRoute,'Select route')}</select>
+  <label>Shop (type to search)</label><input id=s list=sl placeholder="Start typing shop name"><datalist id=sl>${act().filter(s=>!lastRoute||s.routeId===lastRoute).map(s=>`<option value="${s.name}">`).join('')}</datalist>
+  <div class=row><div><label>Type</label><select id=t><option value=credit>Credit given</option><option value=payment>Payment received</option></select></div>
+  <div><label>Amount</label><input id=a type=number inputmode=decimal></div></div>
+  <div class=row><div><label>Mode</label><select id=m><option>Cash</option><option>UPI</option><option>Cheque</option></select></div>
+  <div><label>Date</label><input id=d type=date value="${today()}"></div></div>
+  <label>Note (optional)</label><input id=n><button class=b onclick=addTx()>Save entry</button></div>`;
+}
+async function addTx(){
+  const shop=act().find(s=>s.name===$('#s').value&&(!lastRoute||s.routeId===lastRoute)),a=+$('#a').value;
+  if(!shop)return toast('Pick a valid shop');if(!(a>0))return toast('Enter amount');
+  const row={id:uid(),date:$('#d').value,shopId:shop.id,type:$('#t').value,amount:a,mode:$('#m').value,note:$('#n').value,created:new Date().toISOString()};
+  try{await save('Transactions',row);D.Transactions.push(row);toast(`Saved. ${shop.name} due: ₹${inr(bal(shop.id))}`);
+  $('#s').value='';$('#a').value='';$('#n').value=''}catch(e){toast('Failed: '+e)}
+}
+// ---------- Ledger ----------
+function ledger(){
+  const tx=D.Transactions.filter(t=>t.shopId===sel).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created));let run=0;
+  $('#app').innerHTML=`<div class=card><label>Shop</label><select onchange="sel=this.value;ledger()">${opts(D.Shops.slice().sort((a,b)=>a.name.localeCompare(b.name)),sel,'Select shop')}</select></div>`+(sel?`<div class=card><h3>${shopName(sel)} <small>Due: ₹${inr(bal(sel))}</small></h3><table><tr><th>Date<th>Type<th class=r>Amount<th class=r>Balance<th></tr>`+
+  tx.map(t=>{run+=(t.type==='credit'?1:-1)*+t.amount;return `<tr><td>${fd(t.date)}<br><small>${t.mode}${t.note?' · '+t.note:''}</small><td>${t.type==='credit'?'Credit':'Payment'}<td class=r>${inr(t.amount)}<td class=r>${inr(run)}<td><a href=# onclick="editTx('${t.id}');return false">Edit</a> <a href=# onclick="delTx('${t.id}');return false" class=neg>Del</a>`}).join('')+'</table></div>':'');
+}
+async function editTx(id){const t=by(D.Transactions,id),a=prompt('Amount',t.amount);if(a===null||!(+a>0))return;const n=prompt('Note',t.note);const r={...t,amount:+a,note:n===null?t.note:n};await save('Transactions',r);Object.assign(t,r);ledger()}
+async function delTx(id){if(!confirm('Delete this entry? (kept in Log sheet)'))return;await api({action:'delete',sheet:'Transactions',row:{id}});D.Transactions=D.Transactions.filter(t=>t.id!==id);ledger()}
+// ---------- Dues ----------
+let dr='';
+function dueRows(rt){return act().filter(s=>!rt||s.routeId===rt).map(s=>{const p=D.Transactions.filter(t=>t.shopId===s.id&&t.type==='payment').map(t=>t.date).sort().pop();return {s,b:bal(s.id),p}}).filter(x=>x.b!==0).sort((a,b)=>b.b-a.b)}
+function due(){const rows=dueRows(dr);
+  $('#app').innerHTML=`<div class=card><label>Route</label><select onchange="dr=this.value;due()">${opts(D.Routes,dr,'All routes')}</select><h3>Total due: ₹${inr(rows.reduce((s,x)=>s+x.b,0))}</h3><table><tr><th>Shop<th class=r>Due<th>Last paid</tr>${rows.map(x=>`<tr><td>${x.s.name}<br><small>${by(D.Routes,x.s.routeId).name||''}</small><td class="r ${x.b>0?'neg':'pos'}">${inr(x.b)}${x.s.limit&&x.b>+x.s.limit?' ⚠':''}<td>${fd(x.p)}`).join('')}</table></div>`}
+// ---------- Reports ----------
+let rp={f:today().slice(0,8)+'01',t:today(),r:''};
+function repData(){const rows=act().filter(s=>!rp.r||s.routeId===rp.r).map(s=>{const tx=D.Transactions.filter(t=>t.shopId===s.id);
+  const c=tx.filter(t=>t.type==='credit'&&t.date>=rp.f&&t.date<=rp.t).reduce((a,t)=>a+ +t.amount,0),p=tx.filter(t=>t.type==='payment'&&t.date>=rp.f&&t.date<=rp.t).reduce((a,t)=>a+ +t.amount,0);
+  const cl=tx.filter(t=>t.date<=rp.t).reduce((a,t)=>a+(t.type==='credit'?1:-1)*+t.amount,0);
+  return [s.name,by(D.Routes,s.routeId).name||'',by(D.Salesmen,by(D.Routes,s.routeId).salesmanId).name||'',c,p,cl]}).filter(r=>r[3]||r[4]||r[5]);return rows}
+function rep(){const rows=repData(),tot=i=>rows.reduce((a,r)=>a+r[i],0);
+  $('#app').innerHTML=`<div class=card><h3>Report</h3><div class=row><div><label>From</label><input type=date value=${rp.f} onchange="rp.f=this.value;rep()"></div><div><label>To</label><input type=date value=${rp.t} onchange="rp.t=this.value;rep()"></div></div>
+  <label>Route</label><select onchange="rp.r=this.value;rep()">${opts(D.Routes,rp.r,'All routes')}</select>
+  <div class=row><button class=b onclick=pdf()>PDF</button><button class=b onclick=xls()>Excel</button></div></div>
+  <div class=card><table><tr><th>Shop<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${rows.map(r=>`<tr><td>${r[0]}<td class=r>${inr(r[3])}<td class=r>${inr(r[4])}<td class=r>${inr(r[5])}`).join('')}<tr><th>Total<th class=r>${inr(tot(3))}<th class=r>${inr(tot(4))}<th class=r>${inr(tot(5))}</tr></table></div>`}
+function pdf(){const rows=repData(),{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text('Credit Report',14,15);d.setFontSize(10);
+  d.text(`${fd(rp.f)} to ${fd(rp.t)}  |  Route: ${by(D.Routes,rp.r).name||'All'}`,14,22);
+  d.autoTable({startY:27,head:[['Shop','Route','Salesman','Credit','Paid','Closing due']],body:rows.map(r=>r.map((v,i)=>i>2?inr(v):v)),styles:{fontSize:9},columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
+  d.save(`report_${rp.f}_to_${rp.t}.pdf`)}
+function xls(){const rows=repData(),w=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Salesman','Credit','Paid','Closing due'],...rows]),'Summary');
+  const tx=D.Transactions.filter(t=>t.date>=rp.f&&t.date<=rp.t&&(!rp.r||by(D.Shops,t.shopId).routeId===rp.r)).sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[fd(t.date),shopName(t.shopId),t.type,+t.amount,t.mode,t.note]);
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Type','Amount','Mode','Note'],...tx]),'Entries');XLSX.writeFile(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
+// ---------- Setup ----------
+function setup(){
+  $('#app').innerHTML=`<div class=card><h3>Backup</h3><small>A copy of your data is saved to Google Drive every 3 days (folder "Credit Ledger Backups", last 30 kept).</small><br><button class=b onclick=bk()>Backup now</button></div>
+  <div class=card><h3>Salesmen</h3>${D.Salesmen.map(s=>`<div>${s.name} <small>${s.phone}</small></div>`).join('')}
+  <div class=row><input id=sn placeholder=Name><input id=sp placeholder=Phone></div><button class=b onclick="add('Salesmen',{name:$('#sn').value,phone:$('#sp').value})">Add salesman</button></div>
+  <div class=card><h3>Routes</h3>${D.Routes.map(r=>`<div class=row style="margin-bottom:6px"><div style="flex:1;align-self:center">${r.name}</div><select onchange="upd('Routes','${r.id}',{salesmanId:this.value})">${opts(D.Salesmen,r.salesmanId,'No salesman')}</select></div>`).join('')}
+  <div class=row><input id=rn placeholder="Route name"><select id=rs>${opts(D.Salesmen,'','Salesman')}</select></div><button class=b onclick="add('Routes',{name:$('#rn').value,salesmanId:$('#rs').value})">Add route</button></div>
+  <div class=card><h3>Shops</h3><label>Route</label><select id=hr>${opts(D.Routes,lastRoute,'Select route')}</select><input id=hn placeholder="Shop name" style="margin-top:8px"><div class=row style="margin-top:8px"><input id=hp placeholder=Phone><input id=hl type=number placeholder="Credit limit"></div>
+  <button class=b onclick="add('Shops',{name:$('#hn').value,routeId:$('#hr').value,phone:$('#hp').value,limit:$('#hl').value,active:'yes'})">Add shop</button>
+  <div class=row><button class="b g" onclick=imp.click()>Import shops (Excel)</button><button class="b g" onclick=tpl()>Download template</button></div><input id=imp type=file accept=".xlsx,.csv" hidden onchange=importShops(this)><small>Columns: Shop, Route, Phone, Opening due. Import each file only once, or shops will be duplicated.</small>
+  <table style="margin-top:10px">${D.Shops.map(s=>`<tr><td>${s.name}<br><small>${by(D.Routes,s.routeId).name||''}${s.active==='no'?' · ARCHIVED':''}</small><td class=r><a href=# onclick="upd('Shops','${s.id}',{active:'${s.active==='no'?'yes':'no'}'});return false">${s.active==='no'?'Restore':'Archive'}</a>`).join('')}</table></div>`}
+function tpl(){const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Phone','Opening due'],['Sharma General Store','Route A','9876543210',5000],['Patel Kirana','Route A','',0],['Om Traders','Route B','9123456780',12500]]),'Shops');XLSX.writeFile(w,'shops_template.xlsx')}
+async function bk(){try{const r=await api({action:'backup'});toast('Backup saved: '+r.name)}catch(e){toast('Backup failed: '+e)}}
+async function add(sheet,row){if(!row.name)return toast('Name needed');row.id=uid();try{await save(sheet,row);D[sheet].push(row);setup()}catch(e){toast('Failed: '+e)}}
+async function upd(sheet,id,ch){const r=by(D[sheet],id);Object.assign(r,ch);await save(sheet,r);setup()}
+async function importShops(el){const f=el.files[0];if(!f)return;const w=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]]);let n=0;
+  for(const x of rows){if(!x.Shop)continue;let rt=D.Routes.find(r=>r.name===x.Route);
+    if(!rt&&x.Route){rt={id:uid(),name:String(x.Route),salesmanId:''};await save('Routes',rt);D.Routes.push(rt)}
+    const s={id:uid(),name:String(x.Shop),routeId:rt?rt.id:'',phone:x.Phone||'',limit:'',active:'yes'};await save('Shops',s);D.Shops.push(s);
+    if(+x['Opening due']>0){const t={id:uid(),date:today(),shopId:s.id,type:'credit',amount:+x['Opening due'],mode:'',note:'Opening balance',created:new Date().toISOString()};await save('Transactions',t);D.Transactions.push(t)}n++}
+  toast(n+' shops imported');setup()}
+load();
+</script></body></html>
