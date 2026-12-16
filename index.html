@@ -19,9 +19,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20}
 #busy .bx{background:var(--card);padding:22px 28px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:200px;text-align:center}
 .ld{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:30vh;color:var(--mu)}
-h3{margin:4px 0 8px}small{color:var(--mu)}.warn{background:#b71c1c;color:#fff;padding:10px 14px;font-size:13px}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
+h3{margin:4px 0 8px}small{color:var(--mu)}html,body{overscroll-behavior-y:contain}#ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mu);line-height:40px}.warn{background:#b71c1c;color:#fff;padding:10px 14px;font-size:13px}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
 </style></head><body>
-<div id="toast"></div><div id="busy"><div class="bx"><div class="spin"></div><div id="bt">Please wait…</div></div></div><div id="warn"></div><main id="app"><div class="ld"><div class="spin"></div>Loading your data…</div></main>
+<div id="toast"></div><div id="busy"><div class="bx"><div class="spin"></div><div id="bt">Please wait…</div></div></div><div id="ptr"></div><div id="warn"></div><main id="app"><div class="ld"><div class="spin"></div>Loading your data…</div></main>
 <nav id="nav"></nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -109,19 +109,24 @@ function repData(){const out=[],sum=a=>a.reduce((x,t)=>x+ +t.amount,0),inR=t=>t.
     Object.keys(g).filter(k=>!rp.s||k===rp.s).forEach(k=>{const a=g[k],c=sum(a.filter(t=>t.type==='credit'&&inR(t))),p=sum(a.filter(t=>t.type==='payment'&&inR(t))),cl=a.filter(t=>t.date<=rp.t).reduce((x,t)=>x+sgn(t),0);
       if(c||p||!z(cl))out.push([lab(s),rname(s.routeId),sname(k),c,p,cl])})});
   return out.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0]))}
+function stot(rows){const m={};rows.forEach(r=>{const a=m[r[2]]=m[r[2]]||[0,0,0];a[0]+=r[3];a[1]+=r[4];a[2]+=r[5]});return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]))}
 function rep(){const rows=repData(),tot=i=>rows.reduce((a,r)=>a+r[i],0);
   $('#app').innerHTML=`<div class=card><h3>Report</h3><div class=row><div><label>From</label><input type=date value=${rp.f} onchange="rp.f=this.value;rep()"></div><div><label>To</label><input type=date value=${rp.t} onchange="rp.t=this.value;rep()"></div></div>
   <div class=row><div><label>Route</label><select onchange="rp.r=this.value;rep()">${opts(D.Routes,rp.r,'All routes')}</select></div><div><label>Salesman</label><select onchange="rp.s=this.value;rep()">${opts(D.Salesmen,rp.s,'All salesmen')}</select></div></div>
   <div class=row><button class=b onclick=pdf()>PDF</button><button class=b onclick=xls()>Excel</button></div></div>
-  <div class=card><table><tr><th>Shop<th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${rows.map(r=>`<tr><td>${r[0]}<br><small>${r[1]}</small><td>${r[2]}<td class=r>${inr(r[3])}<td class=r>${inr(r[4])}<td class=r>${inr(r[5])}`).join('')}<tr><th colspan=2>Total<th class=r>${inr(tot(3))}<th class=r>${inr(tot(4))}<th class=r>${inr(tot(5))}</tr></table></div>`}
+  <div class=card><table><tr><th>Shop<th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${rows.map(r=>`<tr><td>${r[0]}<br><small>${r[1]}</small><td>${r[2]}<td class=r>${inr(r[3])}<td class=r>${inr(r[4])}<td class=r>${inr(r[5])}`).join('')}<tr><th colspan=2>Total<th class=r>${inr(tot(3))}<th class=r>${inr(tot(4))}<th class=r>${inr(tot(5))}</tr></table></div>
+  <div class=card><h3>Salesman totals</h3><table><tr><th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${stot(rows).map(([n,a])=>`<tr><td>${n}<td class=r>${inr(a[0])}<td class=r>${inr(a[1])}<td class="r ${a[2]>0?'neg':''}"><b>${inr(a[2])}</b>`).join('')}</table></div>`}
 function pdf(){const rows=repData(),{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text('Credit Report',14,15);d.setFontSize(10);
   d.text(`${fd(rp.f)} to ${fd(rp.t)}  |  Route: ${rname(rp.r)||'All'}  |  Salesman: ${rp.s?sname(rp.s):'All'}`,14,22);
   d.autoTable({startY:27,head:[['Shop','Route','Salesman','Credit','Paid','Closing due']],body:rows.map(r=>r.map((v,i)=>i>2?inr(v):v)),styles:{fontSize:9},columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
+  const y=d.lastAutoTable.finalY+10;d.setFontSize(12);d.text('Salesman totals',14,y);
+  d.autoTable({startY:y+3,head:[['Salesman','Credit','Paid','Closing due']],body:stot(rows).map(([n,a])=>[n,...a.map(inr)]),styles:{fontSize:9},columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}}});
   d.save(`report_${rp.f}_to_${rp.t}.pdf`)}
 function xls(){const rows=repData(),w=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Salesman','Credit','Paid','Closing due'],...rows]),'Summary');
   const e=D.Transactions.filter(t=>t.date>=rp.f&&t.date<=rp.t&&(!rp.r||by(D.Shops,t.shopId).routeId===rp.r)&&(!rp.s||t.salesmanId===rp.s)).sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[fd(t.date),lab(by(D.Shops,t.shopId)),sname(t.salesmanId),t.type,+t.amount,t.mode,t.note]);
-  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Salesman','Type','Amount','Mode','Note'],...e]),'Entries');XLSX.writeFile(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Salesman','Type','Amount','Mode','Note'],...e]),'Entries');
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Salesman','Credit','Paid','Closing due'],...stot(rows).map(([n,a])=>[n,...a])]),'Salesman totals');XLSX.writeFile(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
 // ---------- Setup ----------
 function setup(){
   const sh=D.Shops.slice().sort((a,b)=>(rname(a.routeId)||'~').localeCompare(rname(b.routeId)||'~')||a.name.localeCompare(b.name));
@@ -152,5 +157,10 @@ async function importShops(el){const f=el.files[0];if(!f)return;const w=XLSX.rea
       const t={id:uid(),date:today(),shopId:s.id,type:'credit',amount:amt,mode:'',note:'Opening balance',created:new Date().toISOString(),salesmanId:sm.id};await save('Transactions',t);D.Transactions.push(t);o++}}
   }catch(e){toast('Import stopped: '+e)}finally{release();el.value=''}
   toast(`${n} shops added, ${o} opening balances added`+(sk?`, ${sk} skipped (salesman name not found)`:''));setup()}
+// Pull down from the top of the page to refresh the data
+let ty=-1,dy=0;
+addEventListener('touchstart',e=>{ty=(window.scrollY===0&&!nb)?e.touches[0].clientY:-1;dy=0},{passive:true});
+addEventListener('touchmove',e=>{if(ty<0)return;dy=e.touches[0].clientY-ty;const p=$('#ptr');if(dy>0){p.style.height=Math.min(dy/2,50)+'px';p.textContent=dy>130?'Release to refresh':'Pull down to refresh'}else p.style.height=0},{passive:true});
+addEventListener('touchend',()=>{if(ty<0)return;$('#ptr').style.height=0;const go=dy>130;ty=-1;dy=0;if(go)load()});
 load();
 </script></body></html>
