@@ -19,9 +19,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20}
 #busy .bx{background:var(--card);padding:22px 28px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:200px;text-align:center}
 .ld{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:30vh;color:var(--mu)}
-h3{margin:4px 0 8px}small{color:var(--mu)}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
+h3{margin:4px 0 8px}small{color:var(--mu)}.warn{background:#b71c1c;color:#fff;padding:10px 14px;font-size:13px}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
 </style></head><body>
-<div id="toast"></div><div id="busy"><div class="bx"><div class="spin"></div><div id="bt">Please wait…</div></div></div><main id="app"><div class="ld"><div class="spin"></div>Loading your data…</div></main>
+<div id="toast"></div><div id="busy"><div class="bx"><div class="spin"></div><div id="bt">Please wait…</div></div></div><div id="warn"></div><main id="app"><div class="ld"><div class="spin"></div>Loading your data…</div></main>
 <nav id="nav"></nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -42,7 +42,7 @@ let nb=0;const MSG={all:'Loading your data…',save:'Saving…',delete:'Deleting
 function hold(t){nb++;$('#bt').textContent=t||'Please wait…';$('#busy').style.display='flex'}
 function release(){nb=Math.max(0,nb-1);if(!nb)$('#busy').style.display='none'}
 async function api(b){hold(MSG[b.action]);try{const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({key:KEY,...b})});const j=await r.json();if(j.error)throw j.error;return j}finally{release()}}
-async function load(){try{D=await api({action:'all'});D.RouteSalesmen=D.RouteSalesmen||[];D.Transactions.forEach(t=>t.date=nd(t.date))}catch(e){$('#app').innerHTML='<div class=card>Cannot connect: '+e+'<br>Check URL_API and KEY in index.html.</div>';return}render()}
+async function load(){try{D=await api({action:'all'});D.RouteSalesmen=D.RouteSalesmen||[];D.Transactions.forEach(t=>t.date=nd(t.date));$('#warn').innerHTML=D.ver?'':'<div class=warn>Your Google script is an old version, so new fields (like address) will not be saved. In the Apps Script editor: paste the latest Code.gs, then Deploy → Manage deployments → pencil → Version: New version → Deploy.</div>'}catch(e){$('#app').innerHTML='<div class=card>Cannot connect: '+e+'<br>Check URL_API and KEY in index.html.</div>';return}render()}
 const save=(sheet,row)=>api({action:'save',sheet,row});
 const by=(a,id)=>a.find(x=>x.id===id)||{},sname=id=>id?(by(D.Salesmen,id).name||'?'):'Unassigned',isAct=s=>s.active!=='no';
 const opts=(a,sel,ph)=>(ph?`<option value="">${ph}</option>`:'')+a.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${x.name}</option>`).join('');
@@ -81,9 +81,11 @@ async function addTx(){
   try{await save('Transactions',row);D.Transactions.push(row);toast(`Saved. ${shop.name} total due: ₹${inr(bal(shop.id))}`);$('#s').value='';$('#a').value='';$('#n').value='';fillShops();onShop()}catch(e){toast('Failed: '+e)}
 }
 // ---------- Ledger ----------
+let lr='';
 function ledger(){
-  const sl=D.Shops.slice().sort((a,b)=>lab(a).localeCompare(lab(b)));
-  let h=`<div class=card><label>Shop</label><select onchange="sel=this.value;ledger()"><option value="">Select shop</option>${sl.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${lab(s)}${isAct(s)?'':' (archived)'}</option>`).join('')}</select></div>`;
+  const sl=D.Shops.filter(s=>!lr||s.routeId===lr).sort((a,b)=>lab(a).localeCompare(lab(b)));
+  if(sel&&!sl.some(s=>s.id===sel))sel='';
+  let h=`<div class=card><label>Route</label><select onchange="lr=this.value;ledger()">${opts(D.Routes,lr,'All routes')}</select><label>Shop</label><select onchange="sel=this.value;ledger()"><option value="">Select shop</option>${sl.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${lab(s)}${isAct(s)?'':' (archived)'}</option>`).join('')}</select></div>`;
   if(sel){const s=by(D.Shops,sel),t=tx(sel).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created)),bs=balBy(sel);let run=0;
     h+=`<div class=card><h3>${s.name} ${isAct(s)?'':'<span class=tag>Archived</span>'}</h3><div>${s.address||'No address'}${s.phone?' · '+s.phone:''}</div>
     <div style="margin:8px 0"><b>Total due: ₹${inr(bal(sel))}</b></div>${Object.keys(bs).map(k=>`<div>${sname(k)}: ₹${inr(bs[k])}</div>`).join('')}
