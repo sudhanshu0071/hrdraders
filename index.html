@@ -55,10 +55,10 @@ const lab=s=>s.name+(s.address?' – '+s.address:''),rname=id=>by(D.Routes,id).n
 const hay=s=>(s.name+' '+(s.address||'')+' '+(s.phone||'')+' '+rname(s.routeId)).toLowerCase(),match=(s,q)=>String(q||'').toLowerCase().split(/\s+/).filter(Boolean).every(t=>hay(s).includes(t));
 const openLedger=id=>{tab='ledger';sel=id;lr='';render()};
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(b)});
-async function shareFiles(files){
-  if(window.Android){Android.shareFiles(JSON.stringify(await Promise.all(files.map(async f=>({name:f.name,mime:f.blob.type,b64:await b64(f.blob)})))));return}
+async function shareFiles(files,phone,text){
+  if(window.Android){Android.shareFiles(JSON.stringify(await Promise.all(files.map(async f=>({name:f.name,mime:f.blob.type,b64:await b64(f.blob)})))),phone||'',text||'');return}
   const fs=files.map(f=>new File([f.blob],f.name,{type:f.blob.type}));
-  if(navigator.canShare&&navigator.canShare({files:fs})){try{await navigator.share({files:fs});return}catch(e){if(e.name==='AbortError')return}}
+  if(navigator.canShare&&navigator.canShare({files:fs})){try{await navigator.share({files:fs,text:text||''});return}catch(e){if(e.name==='AbortError')return}}
   files.forEach(f=>dl(f.blob,f.name))}
 function render(){
   $('#nav').innerHTML=[['entry','Entry'],['ledger','Ledger'],['due','Dues'],['send','Send'],['rep','Reports'],['setup','Setup']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
@@ -129,16 +129,16 @@ function send(){
 function routeRows(sal,rt){return D.Shops.filter(s=>s.routeId===rt).map(s=>{const b=balBy(s.id)[sal]||0,p=tx(s.id).filter(t=>t.type==='payment'&&t.salesmanId===sal).map(t=>t.date).sort().pop();return{s,b,p}}).filter(x=>!z(x.b)).sort((a,b)=>b.b-a.b)}
 function routeSheets(){return D.Salesmen.filter(isAct).map(m=>{const rt=SR[m.id]||'',rows=rt?routeRows(m.id,rt):[];
   return `<div class=card><h3>${m.name}</h3><select onchange="SR['${m.id}']=this.value;send()">${opts(D.Routes,rt,'Select route')}</select>`+(rt?`<div style="margin:8px 0"><b>${rows.length} shops · Total ₹${inr(rows.reduce((a,x)=>a+x.b,0))}</b></div><table><tr><th>Shop<th class=r>Due<th>Last paid</tr>${rows.map(x=>`<tr><td><a href=# onclick="openLedger('${x.s.id}');return false">${x.s.name}</a><br><small>${x.s.address||''}</small><td class=r>${inr(x.b)}<td>${fd(x.p)}`).join('')}</table>
-  <div class=row><button class=b onclick="sheetOut('r','${m.id}','img')">Image</button><button class=b onclick="sheetOut('r','${m.id}','pdf')">PDF</button></div>`:'<small>Choose today\'s route</small>')+'</div>'}).join('')||'<div class=card>No active salesmen. Add them in the Salesmen tab of your Sheet.</div>'}
+  <div class=row><button class=b onclick="sheetOut('r','${m.id}','img')">Send image</button><button class=b onclick="sheetOut('r','${m.id}','pdf')">Send PDF</button></div>`:'<small>Choose today\'s route</small>')+'</div>'}).join('')||'<div class=card>No active salesmen. Add them in the Salesmen tab of your Sheet.</div>'}
 function remRows(sal,days){const d=new Date();d.setDate(d.getDate()-days);const cut=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
   return D.Shops.map(s=>{const t=tx(s.id).filter(x=>x.salesmanId===sal),old=t.filter(x=>x.type==='credit'&&x.date<=cut).reduce((a,x)=>a+ +x.amount,0),paid=t.filter(x=>x.type==='payment').reduce((a,x)=>a+ +x.amount,0);return{s,od:old-paid,tot:t.reduce((a,x)=>a+sgn(x),0)}}).filter(x=>x.od>0.005).sort((a,b)=>b.od-a.od)}
 function reminders(){if(!rmSal)rmSal=(D.Salesmen.filter(isAct)[0]||D.Salesmen[0]||{}).id||'';const rows=rmSal?remRows(rmSal,rmDays):[];
   return `<div class=card><div class=row><div><label>Salesman</label><select onchange="rmSal=this.value;send()">${opts(D.Salesmen,rmSal)}</select></div><div><label>Credit older than</label><select onchange="rmDays=+this.value;send()">${[7,14,30].map(n=>`<option value=${n} ${n===rmDays?'selected':''}>${n} days</option>`).join('')}</select></div></div>
   <h3 style="margin-top:12px">${rows.length} shops · Overdue ₹${inr(rows.reduce((a,x)=>a+x.od,0))}</h3><table><tr><th>Shop<th class=r>Overdue<th class=r>Total due</tr>${rows.map(x=>`<tr><td><a href=# onclick="openLedger('${x.s.id}');return false">${x.s.name}</a><br><small>${x.s.address||''}${x.s.address&&rname(x.s.routeId)?' · ':''}${rname(x.s.routeId)}</small><td class="r neg">${inr(x.od)}<td class=r>${inr(x.tot)}`).join('')}</table>
-  ${rows.length?`<div class=row><button class=b onclick="sheetOut('m','${rmSal}','img')">Image</button><button class=b onclick="sheetOut('m','${rmSal}','pdf')">PDF</button></div>`:'<small>Nothing overdue</small>'}</div>`}
+  ${rows.length?`<div class=row><button class=b onclick="sheetOut('m','${rmSal}','img')">Send image</button><button class=b onclick="sheetOut('m','${rmSal}','pdf')">Send PDF</button></div>`:'<small>Nothing overdue</small>'}</div>`}
 function sheetData(kind,sal){
-  if(kind==='r'){const rows=routeRows(sal,SR[sal]);return{title:sname(sal)+' - '+rname(SR[sal]),sub:'Dues as of '+nowStr(),heads:['Shop','Due','Last paid'],rows:rows.map(x=>[[x.s.name,x.s.address||''],inr(x.b),fd(x.p)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.b,0)),'']}}
-  const rows=remRows(sal,rmDays);return{title:'Reminder - '+sname(sal),sub:'Credit older than '+rmDays+' days, as of '+nowStr(),heads:['Shop','Overdue','Total due'],rows:rows.map(x=>[[x.s.name,[x.s.address,rname(x.s.routeId)].filter(Boolean).join(' · ')],inr(x.od),inr(x.tot)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.od,0)),'']}}
+  if(kind==='r'){const rows=routeRows(sal,SR[sal]);return{title:sname(sal)+' - '+rname(SR[sal]),sub:'Dues as of '+nowStr(),msg:'Hello '+sname(sal)+', today\'s route is '+rname(SR[sal])+'. Please collect the pending dues from the shops in the attached list. Total due: ₹'+inr(rows.reduce((a,x)=>a+x.b,0))+' ('+fd(today())+').',heads:['Shop','Due','Last paid'],rows:rows.map(x=>[[x.s.name,x.s.address||''],inr(x.b),fd(x.p)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.b,0)),'']}}
+  const rows=remRows(sal,rmDays);return{title:'Reminder - '+sname(sal),sub:'Credit older than '+rmDays+' days, as of '+nowStr(),msg:'Hello '+sname(sal)+', these shops have dues older than '+rmDays+' days. Please collect the overdue payments today from the attached list. Total overdue: ₹'+inr(rows.reduce((a,x)=>a+x.od,0))+' ('+fd(today())+').',heads:['Shop','Overdue','Total due'],rows:rows.map(x=>[[x.s.name,[x.s.address,rname(x.s.routeId)].filter(Boolean).join(' · ')],inr(x.od),inr(x.tot)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.od,0)),'']}}
 function fit(g,t,w){t=String(t);if(g.measureText(t).width<=w)return t;while(t.length>1&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
 function sheetImages(o){const n=Math.max(1,Math.ceil(o.rows.length/PAGE)),pages=[];for(let i=0;i<n;i++)pages.push(o.rows.slice(i*PAGE,(i+1)*PAGE));
   return Promise.all(pages.map((rows,pi)=>new Promise(res=>{
@@ -153,7 +153,8 @@ function sheetImages(o){const n=Math.max(1,Math.ceil(o.rows.length/PAGE)),pages=
 function sheetPdf(o){const{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text(o.title,14,15);d.setFontSize(10);d.text(o.sub,14,22);
   d.autoTable({startY:27,head:[o.heads],body:o.rows.map(r=>[r[0].filter(Boolean).join('\n'),r[1],r[2]]),foot:[o.foot],showFoot:'lastPage',styles:{fontSize:10},footStyles:{fillColor:[26,86,219]},columnStyles:{1:{halign:'right'},2:{halign:'right'}}});return d.output('blob')}
 async function sheetOut(kind,sal,fmt){hold('Preparing…');try{const o=sheetData(kind,sal),safe=o.title.replace(/[^A-Za-z0-9]+/g,'_');
-  if(fmt==='pdf')await shareFiles([{name:safe+'.pdf',blob:sheetPdf(o)}]);else{const bl=await sheetImages(o);await shareFiles(bl.map((b,i)=>({name:safe+'_'+(i+1)+'.png',blob:b})))}}catch(e){toast('Failed: '+e)}finally{release()}}
+  const ph=by(D.Salesmen,sal).phone||'';if(!ph&&window.Android)toast('No phone number for '+sname(sal)+' in the Salesmen tab, choose the contact yourself');
+  if(fmt==='pdf')await shareFiles([{name:safe+'.pdf',blob:sheetPdf(o)}],ph,o.msg);else{const bl=await sheetImages(o);await shareFiles(bl.map((b,i)=>({name:safe+'_'+(i+1)+'.png',blob:b})),ph,o.msg)}}catch(e){toast('Failed: '+e)}finally{release()}}
 // ---------- Reports ----------
 let rp={f:today().slice(0,8)+'01',t:today(),r:'',s:''};
 function repData(){const out=[],sum=a=>a.reduce((x,t)=>x+ +t.amount,0),inR=t=>t.date>=rp.f&&t.date<=rp.t;
