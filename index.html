@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Credit Ledger</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#1a56db">
 <style>
 :root{--bg:#f4f6fa;--card:#fff;--tx:#1b1f27;--mu:#667;--pr:#1a56db;--bd:#d8dde6;--rd:#c62828;--gr:#2e7d32}
 @media(prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1c2029;--tx:#e8ebf0;--mu:#9aa3b2;--bd:#323846;--pr:#6ea0ff;--rd:#ff8a80;--gr:#81c784}}
 *{box-sizing:border-box}body{margin:0;font:15px system-ui,Arial;background:var(--bg);color:var(--tx);padding-bottom:70px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd)}
-nav button{flex:1;padding:14px 2px;border:0;background:none;color:var(--mu);font-size:13px}nav button.on{color:var(--pr);font-weight:700}
+nav button{flex:1;padding:14px 2px;border:0;background:none;color:var(--mu);font-size:12px}nav button.on{color:var(--pr);font-weight:700}
 main{max-width:760px;margin:auto;padding:12px}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
 label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
 select:disabled{opacity:.5}button.b{padding:11px 16px;border:0;border-radius:8px;background:var(--pr);color:#fff;font-size:15px;margin-top:10px}button.g{background:none;color:var(--pr);border:1px solid var(--bd)}
@@ -19,7 +19,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20}
 #busy .bx{background:var(--card);padding:22px 28px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:200px;text-align:center}
 .ld{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:30vh;color:var(--mu)}
-h3{margin:4px 0 8px}small{color:var(--mu)}html,body{overscroll-behavior-y:contain}#ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mu);line-height:40px}.warn{background:#b71c1c;color:#fff;padding:10px 14px;font-size:13px}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
+h3{margin:4px 0 8px}small{color:var(--mu)}html,body{overscroll-behavior-y:contain}*{-webkit-tap-highlight-color:transparent}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,select{-webkit-user-select:text;user-select:text}#ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mu);line-height:40px}.warn{background:#b71c1c;color:#fff;padding:10px 14px;font-size:13px}.tag{font-size:11px;background:#e65100;color:#fff;border-radius:4px;padding:1px 5px}
 </style></head><body>
 <div id="toast"></div><div id="busy"><div class="bx"><div class="spin"></div><div id="bt">Please wait…</div></div></div><div id="ptr"></div><div id="warn"></div><main id="app"><div class="ld"><div class="spin"></div>Loading your data…</div></main>
 <nav id="nav"></nav>
@@ -38,6 +38,9 @@ const fd=d=>/^\d{4}-\d\d-\d\d$/.test(d||'')?d.slice(8,10)+'-'+M[+d.slice(5,7)-1]
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const inr=n=>Number(n).toLocaleString('en-IN'),z=n=>Math.abs(n)<0.005,esc=x=>String(x).replace(/"/g,'&quot;');
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)};
+document.addEventListener('contextmenu',e=>e.preventDefault());
+function dl(blob,name){if(window.Android){const r=new FileReader();r.onload=()=>Android.save(name,blob.type||'application/octet-stream',String(r.result).split(',')[1]);r.readAsDataURL(blob)}else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}}
+const xsave=(w,name)=>dl(new Blob([XLSX.write(w,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name);
 let nb=0;const MSG={all:'Loading your data…',save:'Saving…',delete:'Deleting…',backup:'Taking backup…'};
 function hold(t){nb++;$('#bt').textContent=t||'Please wait…';$('#busy').style.display='flex'}
 function release(){nb=Math.max(0,nb-1);if(!nb)$('#busy').style.display='none'}
@@ -49,15 +52,24 @@ const opts=(a,sel,ph)=>(ph?`<option value="">${ph}</option>`:'')+a.map(x=>`<opti
 const tx=id=>D.Transactions.filter(t=>t.shopId===id),sgn=t=>(t.type==='credit'?1:-1)*+t.amount,bal=id=>tx(id).reduce((s,t)=>s+sgn(t),0);
 function balBy(id){const m={};tx(id).forEach(t=>{const k=t.salesmanId||'';m[k]=(m[k]||0)+sgn(t)});return m}
 const lab=s=>s.name+(s.address?' – '+s.address:''),rname=id=>by(D.Routes,id).name||'';
+const hay=s=>(s.name+' '+(s.address||'')+' '+(s.phone||'')+' '+rname(s.routeId)).toLowerCase(),match=(s,q)=>String(q||'').toLowerCase().split(/\s+/).filter(Boolean).every(t=>hay(s).includes(t));
+const openLedger=id=>{tab='ledger';sel=id;lr='';render()};
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(b)});
+async function shareFiles(files){
+  if(window.Android){Android.shareFiles(JSON.stringify(await Promise.all(files.map(async f=>({name:f.name,mime:f.blob.type,b64:await b64(f.blob)})))));return}
+  const fs=files.map(f=>new File([f.blob],f.name,{type:f.blob.type}));
+  if(navigator.canShare&&navigator.canShare({files:fs})){try{await navigator.share({files:fs});return}catch(e){if(e.name==='AbortError')return}}
+  files.forEach(f=>dl(f.blob,f.name))}
 function render(){
-  $('#nav').innerHTML=[['entry','Entry'],['ledger','Ledger'],['due','Dues'],['rep','Reports'],['setup','Setup']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
-  ({entry,ledger,due,rep,setup})[tab]();
+  $('#nav').innerHTML=[['entry','Entry'],['ledger','Ledger'],['due','Dues'],['send','Send'],['rep','Reports'],['setup','Setup']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+  ({entry,ledger,due,send,rep,setup})[tab]();
 }
 // ---------- Entry ----------
+let ef='';
 function entry(){
   $('#app').innerHTML=`<div class=card><h3>New entry</h3>
-  <label>Route</label><select id=r onchange="lastRoute=this.value;showAll=false;entry()">${opts(D.Routes,lastRoute,'Select route')}</select>
-  <label>Shop (type to search)</label><input id=s list=sl oninput=onShop() placeholder="Start typing shop name"><datalist id=sl></datalist>
+  <label>Shop (type name or address)</label><input id=s list=sl oninput=onShop() placeholder="Start typing shop name" autocomplete=off><datalist id=sl></datalist>
+  <label>Route <small>(fills in by itself; pick one only to narrow the shop list)</small></label><select id=r onchange="ef=this.value;lastRoute=ef;showAll=false;$('#s').value='';fillShops();fillSales()">${opts(D.Routes,lastRoute,'All routes')}</select>
   <label>Salesman</label><select id=sm onchange="if(this.value==='__all'){showAll=true;fillSales()}else lastSales=this.value"></select>
   <div class=row><div><label>Type</label><select id=t onchange=setMode()><option value=credit>Credit given</option><option value=payment>Payment received</option></select></div>
   <div><label>Amount</label><input id=a type=number inputmode=decimal></div></div>
@@ -66,12 +78,14 @@ function entry(){
   <label>Note (optional)</label><input id=n><button class=b onclick=addTx()>Save entry</button></div>`;
   fillShops();fillSales();setMode();
 }
-function fillShops(){const l=D.Shops.filter(s=>(!lastRoute||s.routeId===lastRoute)&&(isAct(s)||!z(bal(s.id))));EM={};
-  l.forEach(s=>{let k=lab(s)+(isAct(s)?'':' (archived)');if(EM[k])k+=' #'+s.id.slice(-3);EM[k]=s});
-  $('#sl').innerHTML=Object.keys(EM).map(k=>`<option value="${esc(k)}">`).join('')}
+function fillShops(){const l=D.Shops.filter(s=>(!ef||s.routeId===ef)&&(isAct(s)||!z(bal(s.id))));EM={};
+  l.forEach(s=>{let k=lab(s)+(rname(s.routeId)?' ['+rname(s.routeId)+']':'')+(isAct(s)?'':' (archived)');if(EM[k])k+=' #'+s.id.slice(-3);EM[k]=s});
+  $('#sl').innerHTML=Object.keys(EM).map(k=>`<option value="${esc(k)}" label="${esc(EM[k].phone||'')}">`).join('')}
 function fillSales(){const rn=rname(lastRoute),names=D.RouteSalesmen.filter(x=>x.route===rn).map(x=>x.salesman),all=D.Salesmen.filter(isAct),m=all.filter(s=>names.includes(s.name)),narrow=!showAll&&lastRoute&&m.length>0;
   $('#sm').innerHTML='<option value="">Select salesman</option>'+(narrow?m:all).map(s=>`<option value="${s.id}" ${s.id===lastSales?'selected':''}>${s.name}</option>`).join('')+(narrow?'<option value="__all">Other salesmen…</option>':'')}
-function onShop(){const s=EM[$('#s').value],arch=!!(s&&!isAct(s));if(arch)$('#t').value='payment';$('#t').options[0].disabled=arch;setMode()}
+function onShop(){const s=EM[$('#s').value],arch=!!(s&&!isAct(s));
+  if(s&&s.routeId&&s.routeId!==lastRoute){lastRoute=s.routeId;showAll=false;$('#r').value=lastRoute;fillSales()}
+  if(arch)$('#t').value='payment';$('#t').options[0].disabled=arch;setMode()}
 function setMode(){const c=$('#t').value==='credit';$('#m').disabled=c;if(c)$('#m').value='';else if($('#m').value==='')$('#m').value='Cash'}
 async function addTx(){
   const shop=EM[$('#s').value],sm=$('#sm').value,a=+$('#a').value,c=$('#t').value==='credit';
@@ -82,12 +96,15 @@ async function addTx(){
 }
 // ---------- Ledger ----------
 let lr='';
+function shopHit(s){return `<div style="padding:9px 0;border-bottom:1px solid var(--bd)" onclick="openLedger('${s.id}')"><b>${s.name}</b>${isAct(s)?'':' <span class=tag>Archived</span>'}<br><small>${s.address||'No address'} · ${rname(s.routeId)||'No route'}${s.phone?' · '+s.phone:''} · due ₹${inr(bal(s.id))}</small></div>`}
+function lSearch(){const q=$('#lq').value.trim();$('#lres').innerHTML=q?D.Shops.filter(s=>match(s,q)).slice(0,15).map(shopHit).join('')||'<small>No shop found</small>':''}
 function ledger(){
   const sl=D.Shops.filter(s=>!lr||s.routeId===lr).sort((a,b)=>lab(a).localeCompare(lab(b)));
   if(sel&&!sl.some(s=>s.id===sel))sel='';
-  let h=`<div class=card><label>Route</label><select onchange="lr=this.value;ledger()">${opts(D.Routes,lr,'All routes')}</select><label>Shop</label><select onchange="sel=this.value;ledger()"><option value="">Select shop</option>${sl.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${lab(s)}${isAct(s)?'':' (archived)'}</option>`).join('')}</select></div>`;
+  let h=`<div class=card><label>Search any shop (name, address, phone)</label><input id=lq oninput=lSearch() placeholder="Type to search all routes" autocomplete=off><div id=lres></div>
+  <label>Or pick by route</label><select onchange="lr=this.value;ledger()">${opts(D.Routes,lr,'All routes')}</select><label>Shop</label><select onchange="sel=this.value;ledger()"><option value="">Select shop</option>${sl.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${lab(s)}${isAct(s)?'':' (archived)'}</option>`).join('')}</select></div>`;
   if(sel){const s=by(D.Shops,sel),t=tx(sel).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created)),bs=balBy(sel);let run=0;
-    h+=`<div class=card><h3>${s.name} ${isAct(s)?'':'<span class=tag>Archived</span>'}</h3><div>${s.address||'No address'}${s.phone?' · '+s.phone:''}</div>
+    h+=`<div class=card><h3>${s.name} ${isAct(s)?'':'<span class=tag>Archived</span>'}</h3><div>${s.address||'No address'}${s.phone?' · '+s.phone:''} · ${rname(s.routeId)||'No route'}</div>
     <div style="margin:8px 0"><b>Total due: ₹${inr(bal(sel))}</b></div>${Object.keys(bs).map(k=>`<div>${sname(k)}: ₹${inr(bs[k])}</div>`).join('')}
     <table style="margin-top:8px"><tr><th>Date<th>Salesman<th>Type<th class=r>Amount<th class=r>Balance<th></tr>`+
     t.map(x=>{run+=sgn(x);return `<tr><td>${fd(x.date)}<br><small>${x.mode||''}${x.note?' · '+x.note:''}</small><td>${sname(x.salesmanId)}<td>${x.type==='credit'?'Credit':'Payment'}<td class=r>${inr(x.amount)}<td class=r>${inr(run)}<td><a href=# onclick="editTx('${x.id}');return false">Edit</a> <a href=# onclick="delTx('${x.id}');return false" class=neg>Del</a>`}).join('')+'</table></div>'}
@@ -96,12 +113,47 @@ function ledger(){
 async function editTx(id){const t=by(D.Transactions,id),a=prompt('Amount',t.amount);if(a===null||!(+a>0))return;const n=prompt('Note',t.note);const r={...t,amount:+a,note:n===null?t.note:n};try{await save('Transactions',r);Object.assign(t,r);ledger()}catch(e){toast('Failed: '+e)}}
 async function delTx(id){if(!confirm('Delete this entry? (kept in Log sheet)'))return;try{await api({action:'delete',sheet:'Transactions',row:{id}});D.Transactions=D.Transactions.filter(t=>t.id!==id);ledger()}catch(e){toast('Failed: '+e)}}
 // ---------- Dues ----------
-let dr='',ds='';
-function dueRows(){return D.Shops.filter(s=>!dr||s.routeId===dr).map(s=>{const bs=balBy(s.id),b=ds?(bs[ds]||0):bal(s.id),p=tx(s.id).filter(t=>t.type==='payment'&&(!ds||t.salesmanId===ds)).map(t=>t.date).sort().pop();return{s,b,bs,p}}).filter(x=>!z(x.b)).sort((a,b)=>b.b-a.b)}
-function due(){const rows=dueRows();
-  $('#app').innerHTML=`<div class=card><div class=row><div><label>Route</label><select onchange="dr=this.value;due()">${opts(D.Routes,dr,'All routes')}</select></div>
-  <div><label>Salesman</label><select onchange="ds=this.value;due()">${opts(D.Salesmen,ds,'All salesmen')}</select></div></div>
-  <h3 style="margin-top:12px">Total due: ₹${inr(rows.reduce((s,x)=>s+x.b,0))}</h3><table><tr><th>Shop<th class=r>Due<th>Last paid</tr>${rows.map(x=>{const parts=Object.keys(x.bs).filter(k=>!z(x.bs[k]));return `<tr><td>${x.s.name} ${isAct(x.s)?'':'<span class=tag>Archived</span>'}<br><small>${x.s.address||''}${x.s.address&&rname(x.s.routeId)?' · ':''}${rname(x.s.routeId)}</small>${!ds&&parts.length>1?'<br><small>'+parts.map(k=>sname(k)+' ₹'+inr(x.bs[k])).join(' · ')+'</small>':''}<td class="r ${x.b>0?'neg':'pos'}">${inr(x.b)}${x.s.limit&&x.b>+x.s.limit?' ⚠':''}<td>${fd(x.p)}`}).join('')}</table></div>`}
+let dr='',ds='',dq='';
+function dueRows(){return D.Shops.filter(s=>(!dr||s.routeId===dr)&&match(s,dq)).map(s=>{const bs=balBy(s.id),b=ds?(bs[ds]||0):bal(s.id),p=tx(s.id).filter(t=>t.type==='payment'&&(!ds||t.salesmanId===ds)).map(t=>t.date).sort().pop();return{s,b,bs,p}}).filter(x=>!z(x.b)).sort((a,b)=>b.b-a.b)}
+function due(){
+  $('#app').innerHTML=`<div class=card><div class=row><div><label>Route</label><select onchange="dr=this.value;dueFill()">${opts(D.Routes,dr,'All routes')}</select></div>
+  <div><label>Salesman</label><select onchange="ds=this.value;dueFill()">${opts(D.Salesmen,ds,'All salesmen')}</select></div></div>
+  <label>Search shop</label><input value="${esc(dq)}" oninput="dq=this.value;dueFill()" placeholder="Name, address or phone" autocomplete=off><div id=dt></div></div>`;dueFill()}
+function dueFill(){const rows=dueRows();
+  $('#dt').innerHTML=`<h3 style="margin-top:12px">Total due: ₹${inr(rows.reduce((s,x)=>s+x.b,0))}</h3><table><tr><th>Shop<th class=r>Due<th>Last paid</tr>${rows.map(x=>{const parts=Object.keys(x.bs).filter(k=>!z(x.bs[k]));return `<tr><td><a href=# onclick="openLedger('${x.s.id}');return false">${x.s.name}</a> ${isAct(x.s)?'':'<span class=tag>Archived</span>'}<br><small>${x.s.address||''}${x.s.address&&rname(x.s.routeId)?' · ':''}${rname(x.s.routeId)}</small>${!ds&&parts.length>1?'<br><small>'+parts.map(k=>sname(k)+' ₹'+inr(x.bs[k])).join(' · ')+'</small>':''}<td class="r ${x.b>0?'neg':'pos'}">${inr(x.b)}${x.s.limit&&x.b>+x.s.limit?' ⚠':''}<td>${fd(x.p)}`}).join('')}</table>`}
+// ---------- Send: route sheets and reminders ----------
+let sm2='route',SR={},rmDays=7,rmSal='';const PAGE=25;
+const nowStr=()=>{const d=new Date();return fd(today())+' '+p2(d.getHours())+':'+p2(d.getMinutes())};
+function send(){
+  $('#app').innerHTML=`<div class=row style="margin-bottom:12px"><button class="b ${sm2==='route'?'':'g'}" style="margin:0" onclick="sm2='route';send()">Route sheets</button><button class="b ${sm2==='rem'?'':'g'}" style="margin:0" onclick="sm2='rem';send()">Reminders</button></div>`+(sm2==='route'?routeSheets():reminders())}
+function routeRows(sal,rt){return D.Shops.filter(s=>s.routeId===rt).map(s=>{const b=balBy(s.id)[sal]||0,p=tx(s.id).filter(t=>t.type==='payment'&&t.salesmanId===sal).map(t=>t.date).sort().pop();return{s,b,p}}).filter(x=>!z(x.b)).sort((a,b)=>b.b-a.b)}
+function routeSheets(){return D.Salesmen.filter(isAct).map(m=>{const rt=SR[m.id]||'',rows=rt?routeRows(m.id,rt):[];
+  return `<div class=card><h3>${m.name}</h3><select onchange="SR['${m.id}']=this.value;send()">${opts(D.Routes,rt,'Select route')}</select>`+(rt?`<div style="margin:8px 0"><b>${rows.length} shops · Total ₹${inr(rows.reduce((a,x)=>a+x.b,0))}</b></div><table><tr><th>Shop<th class=r>Due<th>Last paid</tr>${rows.map(x=>`<tr><td><a href=# onclick="openLedger('${x.s.id}');return false">${x.s.name}</a><br><small>${x.s.address||''}</small><td class=r>${inr(x.b)}<td>${fd(x.p)}`).join('')}</table>
+  <div class=row><button class=b onclick="sheetOut('r','${m.id}','img')">Image</button><button class=b onclick="sheetOut('r','${m.id}','pdf')">PDF</button></div>`:'<small>Choose today\'s route</small>')+'</div>'}).join('')||'<div class=card>No active salesmen. Add them in the Salesmen tab of your Sheet.</div>'}
+function remRows(sal,days){const d=new Date();d.setDate(d.getDate()-days);const cut=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+  return D.Shops.map(s=>{const t=tx(s.id).filter(x=>x.salesmanId===sal),old=t.filter(x=>x.type==='credit'&&x.date<=cut).reduce((a,x)=>a+ +x.amount,0),paid=t.filter(x=>x.type==='payment').reduce((a,x)=>a+ +x.amount,0);return{s,od:old-paid,tot:t.reduce((a,x)=>a+sgn(x),0)}}).filter(x=>x.od>0.005).sort((a,b)=>b.od-a.od)}
+function reminders(){if(!rmSal)rmSal=(D.Salesmen.filter(isAct)[0]||D.Salesmen[0]||{}).id||'';const rows=rmSal?remRows(rmSal,rmDays):[];
+  return `<div class=card><div class=row><div><label>Salesman</label><select onchange="rmSal=this.value;send()">${opts(D.Salesmen,rmSal)}</select></div><div><label>Credit older than</label><select onchange="rmDays=+this.value;send()">${[7,14,30].map(n=>`<option value=${n} ${n===rmDays?'selected':''}>${n} days</option>`).join('')}</select></div></div>
+  <h3 style="margin-top:12px">${rows.length} shops · Overdue ₹${inr(rows.reduce((a,x)=>a+x.od,0))}</h3><table><tr><th>Shop<th class=r>Overdue<th class=r>Total due</tr>${rows.map(x=>`<tr><td><a href=# onclick="openLedger('${x.s.id}');return false">${x.s.name}</a><br><small>${x.s.address||''}${x.s.address&&rname(x.s.routeId)?' · ':''}${rname(x.s.routeId)}</small><td class="r neg">${inr(x.od)}<td class=r>${inr(x.tot)}`).join('')}</table>
+  ${rows.length?`<div class=row><button class=b onclick="sheetOut('m','${rmSal}','img')">Image</button><button class=b onclick="sheetOut('m','${rmSal}','pdf')">PDF</button></div>`:'<small>Nothing overdue</small>'}</div>`}
+function sheetData(kind,sal){
+  if(kind==='r'){const rows=routeRows(sal,SR[sal]);return{title:sname(sal)+' - '+rname(SR[sal]),sub:'Dues as of '+nowStr(),heads:['Shop','Due','Last paid'],rows:rows.map(x=>[[x.s.name,x.s.address||''],inr(x.b),fd(x.p)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.b,0)),'']}}
+  const rows=remRows(sal,rmDays);return{title:'Reminder - '+sname(sal),sub:'Credit older than '+rmDays+' days, as of '+nowStr(),heads:['Shop','Overdue','Total due'],rows:rows.map(x=>[[x.s.name,[x.s.address,rname(x.s.routeId)].filter(Boolean).join(' · ')],inr(x.od),inr(x.tot)]),foot:['Total ('+rows.length+' shops)',inr(rows.reduce((a,x)=>a+x.od,0)),'']}}
+function fit(g,t,w){t=String(t);if(g.measureText(t).width<=w)return t;while(t.length>1&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
+function sheetImages(o){const n=Math.max(1,Math.ceil(o.rows.length/PAGE)),pages=[];for(let i=0;i<n;i++)pages.push(o.rows.slice(i*PAGE,(i+1)*PAGE));
+  return Promise.all(pages.map((rows,pi)=>new Promise(res=>{
+    const W=1080,RH=88,HH=n>1?220:180,TH=64,last=pi===n-1,FH=last?96:0,H=HH+TH+rows.length*RH+FH+30,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#1a56db';g.fillRect(0,0,W,HH);g.fillStyle='#fff';g.font='bold 46px sans-serif';g.fillText(fit(g,o.title,W-60),30,78);
+    g.font='30px sans-serif';g.fillText(fit(g,o.sub,W-60),30,128);if(n>1)g.fillText('Page '+(pi+1)+' of '+n,30,176);
+    let y=HH;g.fillStyle='#e8ecf4';g.fillRect(0,y,W,TH);g.fillStyle='#333';g.font='bold 30px sans-serif';g.textAlign='left';g.fillText(o.heads[0],30,y+44);g.textAlign='right';g.fillText(o.heads[1],800,y+44);g.fillText(o.heads[2],1050,y+44);y+=TH;
+    rows.forEach((r,i)=>{if(i%2){g.fillStyle='#f6f8fc';g.fillRect(0,y,W,RH)}g.textAlign='left';g.fillStyle='#111';g.font='bold 34px sans-serif';g.fillText(fit(g,r[0][0],560),30,y+38);g.fillStyle='#667';g.font='25px sans-serif';g.fillText(fit(g,r[0][1],560),30,y+72);
+      g.textAlign='right';g.fillStyle='#c62828';g.font='bold 36px sans-serif';g.fillText(r[1],800,y+54);g.fillStyle='#111';g.font='30px sans-serif';g.fillText(r[2],1050,y+54);y+=RH});
+    if(last){g.fillStyle='#1a56db';g.fillRect(0,y+6,W,3);g.textAlign='left';g.fillStyle='#111';g.font='bold 34px sans-serif';g.fillText(o.foot[0],30,y+62);g.textAlign='right';g.fillStyle='#c62828';g.fillText(o.foot[1],800,y+62)}
+    c.toBlob(b=>res(b),'image/png')})))}
+function sheetPdf(o){const{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text(o.title,14,15);d.setFontSize(10);d.text(o.sub,14,22);
+  d.autoTable({startY:27,head:[o.heads],body:o.rows.map(r=>[r[0].filter(Boolean).join('\n'),r[1],r[2]]),foot:[o.foot],showFoot:'lastPage',styles:{fontSize:10},footStyles:{fillColor:[26,86,219]},columnStyles:{1:{halign:'right'},2:{halign:'right'}}});return d.output('blob')}
+async function sheetOut(kind,sal,fmt){hold('Preparing…');try{const o=sheetData(kind,sal),safe=o.title.replace(/[^A-Za-z0-9]+/g,'_');
+  if(fmt==='pdf')await shareFiles([{name:safe+'.pdf',blob:sheetPdf(o)}]);else{const bl=await sheetImages(o);await shareFiles(bl.map((b,i)=>({name:safe+'_'+(i+1)+'.png',blob:b})))}}catch(e){toast('Failed: '+e)}finally{release()}}
 // ---------- Reports ----------
 let rp={f:today().slice(0,8)+'01',t:today(),r:'',s:''};
 function repData(){const out=[],sum=a=>a.reduce((x,t)=>x+ +t.amount,0),inR=t=>t.date>=rp.f&&t.date<=rp.t;
@@ -110,23 +162,24 @@ function repData(){const out=[],sum=a=>a.reduce((x,t)=>x+ +t.amount,0),inR=t=>t.
       if(c||p||!z(cl))out.push([lab(s),rname(s.routeId),sname(k),c,p,cl])})});
   return out.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0]))}
 function stot(rows){const m={};rows.forEach(r=>{const a=m[r[2]]=m[r[2]]||[0,0,0];a[0]+=r[3];a[1]+=r[4];a[2]+=r[5]});return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]))}
-function rep(){const rows=repData(),tot=i=>rows.reduce((a,r)=>a+r[i],0);
+const repEntries=()=>D.Transactions.filter(t=>t.date>=rp.f&&t.date<=rp.t&&(!rp.r||by(D.Shops,t.shopId).routeId===rp.r)&&(!rp.s||t.salesmanId===rp.s)).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created));
+function rep(){const rows=repData(),ents=repEntries(),sum=t=>ents.filter(x=>x.type===t).reduce((a,x)=>a+ +x.amount,0),tot=i=>rows.reduce((a,r)=>a+r[i],0);
   $('#app').innerHTML=`<div class=card><h3>Report</h3><div class=row><div><label>From</label><input type=date value=${rp.f} onchange="rp.f=this.value;rep()"></div><div><label>To</label><input type=date value=${rp.t} onchange="rp.t=this.value;rep()"></div></div>
   <div class=row><div><label>Route</label><select onchange="rp.r=this.value;rep()">${opts(D.Routes,rp.r,'All routes')}</select></div><div><label>Salesman</label><select onchange="rp.s=this.value;rep()">${opts(D.Salesmen,rp.s,'All salesmen')}</select></div></div>
   <div class=row><button class=b onclick=pdf()>PDF</button><button class=b onclick=xls()>Excel</button></div></div>
-  <div class=card><table><tr><th>Shop<th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${rows.map(r=>`<tr><td>${r[0]}<br><small>${r[1]}</small><td>${r[2]}<td class=r>${inr(r[3])}<td class=r>${inr(r[4])}<td class=r>${inr(r[5])}`).join('')}<tr><th colspan=2>Total<th class=r>${inr(tot(3))}<th class=r>${inr(tot(4))}<th class=r>${inr(tot(5))}</tr></table></div>
+  <div class=card><h3>${ents.length} entries</h3><div style="margin-bottom:8px">Credit given: <b>₹${inr(sum('credit'))}</b> · Payments received: <b>₹${inr(sum('payment'))}</b></div><table><tr><th>Date<th>Shop<th>Salesman<th>Type<th class=r>Amount</tr>${ents.map(x=>{const s=by(D.Shops,x.shopId);return `<tr><td>${fd(x.date)}<td><a href=# onclick="openLedger('${s.id}');return false">${s.name||'?'}</a><br><small>${s.address||''}${x.mode?' · '+x.mode:''}${x.note?' · '+x.note:''}</small><td>${sname(x.salesmanId)}<td>${x.type==='credit'?'Credit':'Payment'}<td class=r>${inr(x.amount)}`}).join('')||'<tr><td colspan=5><small>No entries in this period</small>'}</table></div>
   <div class=card><h3>Salesman totals</h3><table><tr><th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${stot(rows).map(([n,a])=>`<tr><td>${n}<td class=r>${inr(a[0])}<td class=r>${inr(a[1])}<td class="r ${a[2]>0?'neg':''}"><b>${inr(a[2])}</b>`).join('')}</table></div>`}
 function pdf(){const rows=repData(),{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text('Credit Report',14,15);d.setFontSize(10);
   d.text(`${fd(rp.f)} to ${fd(rp.t)}  |  Route: ${rname(rp.r)||'All'}  |  Salesman: ${rp.s?sname(rp.s):'All'}`,14,22);
   d.autoTable({startY:27,head:[['Shop','Route','Salesman','Credit','Paid','Closing due']],body:rows.map(r=>r.map((v,i)=>i>2?inr(v):v)),styles:{fontSize:9},columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
   const y=d.lastAutoTable.finalY+10;d.setFontSize(12);d.text('Salesman totals',14,y);
   d.autoTable({startY:y+3,head:[['Salesman','Credit','Paid','Closing due']],body:stot(rows).map(([n,a])=>[n,...a.map(inr)]),styles:{fontSize:9},columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}}});
-  d.save(`report_${rp.f}_to_${rp.t}.pdf`)}
+  dl(d.output('blob'),`report_${rp.f}_to_${rp.t}.pdf`)}
 function xls(){const rows=repData(),w=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Salesman','Credit','Paid','Closing due'],...rows]),'Summary');
-  const e=D.Transactions.filter(t=>t.date>=rp.f&&t.date<=rp.t&&(!rp.r||by(D.Shops,t.shopId).routeId===rp.r)&&(!rp.s||t.salesmanId===rp.s)).sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[fd(t.date),lab(by(D.Shops,t.shopId)),sname(t.salesmanId),t.type,+t.amount,t.mode,t.note]);
+  const e=repEntries().map(t=>[fd(t.date),lab(by(D.Shops,t.shopId)),sname(t.salesmanId),t.type,+t.amount,t.mode,t.note]);
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Salesman','Type','Amount','Mode','Note'],...e]),'Entries');
-  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Salesman','Credit','Paid','Closing due'],...stot(rows).map(([n,a])=>[n,...a])]),'Salesman totals');XLSX.writeFile(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Salesman','Credit','Paid','Closing due'],...stot(rows).map(([n,a])=>[n,...a])]),'Salesman totals');xsave(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
 // ---------- Setup ----------
 function setup(){
   const sh=D.Shops.slice().sort((a,b)=>(rname(a.routeId)||'~').localeCompare(rname(b.routeId)||'~')||a.name.localeCompare(b.name));
@@ -136,16 +189,18 @@ function setup(){
   <div class=card><h3>Import / export</h3><div class=row><button class="b g" onclick=imp.click()>Import shops</button><button class="b g" onclick=tpl()>Download template</button></div><input id=imp type=file accept=".xlsx,.csv" hidden onchange=importShops(this)>
   <button class="b g" onclick=exportShops() style="width:100%">Export all shops (by route)</button>
   <small>Template columns: Shop, Route, Address, Phone, Salesman, Opening due. For a shop owing two salesmen, use two rows with the same shop details. Re-importing the same file will not duplicate shops or opening balances.</small></div>
-  <div class=card><h3>Shops</h3><small>Salesmen, routes and route-salesman pairs are edited directly in the Google Sheet.</small><table style="margin-top:8px">${sh.map(s=>`<tr><td>${s.name}<br><small>${s.address||'No address'} · ${rname(s.routeId)||'No route'}${isAct(s)?'':' · ARCHIVED'}</small><td class=r style="white-space:nowrap"><button class="sm ed" onclick="editShop('${s.id}')">Edit</button><button class="sm ${isAct(s)?'ar':'rs'}" onclick="toggleShop('${s.id}')">${isAct(s)?'Archive':'Restore'}</button>`).join('')}</table></div>`}
+  <div class=card><h3>Shops</h3><small>Salesmen, routes and route-salesman pairs are edited directly in the Google Sheet.</small><input id=sq placeholder="Search shops by name, address or route" oninput=fillSetup() style="margin:8px 0" autocomplete=off><table id=shl></table></div>`;fillSetup()}
+function fillSetup(){const l=D.Shops.filter(s=>match(s,$('#sq').value)).sort((a,b)=>(rname(a.routeId)||'~').localeCompare(rname(b.routeId)||'~')||a.name.localeCompare(b.name));
+  $('#shl').innerHTML=l.map(s=>`<tr><td>${s.name}<br><small>${s.address||'No address'} · ${rname(s.routeId)||'No route'}${isAct(s)?'':' · ARCHIVED'}</small><td class=r style="white-space:nowrap"><button class="sm ed" onclick="editShop('${s.id}')">Edit</button><button class="sm ${isAct(s)?'ar':'rs'}" onclick="toggleShop('${s.id}')">${isAct(s)?'Archive':'Restore'}</button>`).join('')}
 async function upd(sheet,id,ch){const r={...by(D[sheet],id),...ch};try{await save(sheet,r);Object.assign(by(D[sheet],id),ch);setup()}catch(e){toast('Failed: '+e)}}
 async function toggleShop(id){const s=by(D.Shops,id);if(isAct(s)){const b=bal(id);if(!confirm(`Archive "${s.name}"?\n`+(z(b)?'It has no due.':'It still owes ₹'+inr(b)+' and will stay in Dues.')))return}await upd('Shops',id,{active:isAct(s)?'no':'yes'})}
 async function editShop(id){const s=by(D.Shops,id),n=prompt('Shop name',s.name);if(!n)return;const a=prompt('Address',s.address||'');if(a===null)return;const p=prompt('Phone',s.phone||'');if(p===null)return;await upd('Shops',id,{name:n.trim(),address:a.trim(),phone:p.trim()})}
 async function addShop(){const n=$('#hn').value.trim();if(!n)return toast('Shop name needed');if(!$('#hr').value)return toast('Select a route');
   const row={id:uid(),name:n,routeId:$('#hr').value,phone:$('#hp').value,limit:$('#hl').value,active:'yes',address:$('#ha').value.trim()};try{await save('Shops',row);D.Shops.push(row);setup()}catch(e){toast('Failed: '+e)}}
 async function bk(){try{const r=await api({action:'backup'});toast('Backup saved: '+r.name)}catch(e){toast('Backup failed: '+e)}}
-function tpl(){const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Address','Phone','Salesman','Opening due'],['Sharma General Store','Route A','Main Market','9876543210','Salesman Name',5000],['Sharma General Store','Route A','Main Market','9876543210','Other Salesman',2000],['Patel Kirana','Route A','Station Road','','',0]]),'Shops');XLSX.writeFile(w,'shops_template.xlsx')}
+function tpl(){const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Address','Phone','Salesman','Opening due'],['Sharma General Store','Route A','Main Market','9876543210','Salesman Name',5000],['Sharma General Store','Route A','Main Market','9876543210','Other Salesman',2000],['Patel Kirana','Route A','Station Road','','',0]]),'Shops');xsave(w,'shops_template.xlsx')}
 function exportShops(){const rows=D.Shops.slice().sort((a,b)=>(rname(a.routeId)||'~').localeCompare(rname(b.routeId)||'~')||a.name.localeCompare(b.name)).map(s=>[rname(s.routeId),s.name,s.address||'',s.phone||'',isAct(s)?'Active':'Archived',bal(s.id)]);
-  const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Route','Shop','Address','Phone','Status','Current due'],...rows]),'Shops');XLSX.writeFile(w,'shops_by_route.xlsx')}
+  const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Route','Shop','Address','Phone','Status','Current due'],...rows]),'Shops');xsave(w,'shops_by_route.xlsx')}
 async function importShops(el){const f=el.files[0];if(!f)return;const w=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]]);let n=0,o=0,sk=0,k=0;hold('Importing…');
   try{for(const x of rows){k++;$('#bt').textContent='Importing row '+k+' of '+rows.length+'…';if(!x.Shop)continue;
     const nm=String(x.Shop).trim(),ad=String(x.Address||'').trim(),rn=String(x.Route||'').trim();let rt=D.Routes.find(r=>r.name===rn);
