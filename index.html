@@ -204,26 +204,26 @@ let rp={f:today().slice(0,8)+'01',t:today(),r:'',s:''};
 function repData(){const out=[],sum=a=>a.reduce((x,t)=>x+ +t.amount,0),inR=t=>t.date>=rp.f&&t.date<=rp.t;
   D.Shops.filter(s=>!rp.r||s.routeId===rp.r).forEach(s=>{const g={};tx(s.id).forEach(t=>{(g[t.salesmanId||'']=g[t.salesmanId||'']||[]).push(t)});
     Object.keys(g).filter(k=>!rp.s||k===rp.s).forEach(k=>{const a=g[k],c=sum(a.filter(t=>t.type==='credit'&&inR(t))),p=sum(a.filter(t=>t.type==='payment'&&inR(t))),cl=a.filter(t=>t.date<=rp.t).reduce((x,t)=>x+sgn(t),0);
-      if(c||p||!z(cl))out.push([lab(s),rname(s.routeId),sname(k),c,p,cl])})});
-  return out.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0]))}
-function stot(rows){const m={};rows.forEach(r=>{const a=m[r[2]]=m[r[2]]||[0,0,0];a[0]+=r[3];a[1]+=r[4];a[2]+=r[5]});return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]))}
+      if(c||p||!z(cl))out.push([lab(s),String(s.phone||'').trim(),rname(s.routeId),sname(k),c,p,cl])})});
+  return out.sort((a,b)=>a[2].localeCompare(b[2])||a[0].localeCompare(b[0]))}
+function stot(rows){const m={};rows.forEach(r=>{const a=m[r[3]]=m[r[3]]||[0,0,0];a[0]+=r[4];a[1]+=r[5];a[2]+=r[6]});return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]))}
 const repEntries=()=>D.Transactions.filter(t=>t.date>=rp.f&&t.date<=rp.t&&(!rp.r||by(D.Shops,t.shopId).routeId===rp.r)&&(!rp.s||t.salesmanId===rp.s)).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created));
-function rep(){const rows=repData(),ents=repEntries(),sum=t=>ents.filter(x=>x.type===t).reduce((a,x)=>a+ +x.amount,0),tot=i=>rows.reduce((a,r)=>a+r[i],0);
+function rep(){const rows=repData(),ents=repEntries(),sum=t=>ents.filter(x=>x.type===t).reduce((a,x)=>a+ +x.amount,0),tot=i=>rows.reduce((a,r)=>a+r[i+1],0);
   $('#app').innerHTML=`<div class=card><h3>Report</h3><div class=row><div><label>From</label><input type=date value=${rp.f} onchange="rp.f=this.value;rep()"></div><div><label>To</label><input type=date value=${rp.t} onchange="rp.t=this.value;rep()"></div></div>
   <div class=row><div><label>Route</label><select onchange="rp.r=this.value;rep()">${opts(D.Routes,rp.r,'All routes')}</select></div><div><label>Salesman</label><select onchange="rp.s=this.value;rep()">${opts(D.Salesmen,rp.s,'All salesmen')}</select></div></div>
   <div class=row><button class=b onclick=pdf()>PDF</button><button class=b onclick=xls()>Excel</button></div></div>
-  <div class=card><h3>${ents.length} entries</h3><div style="margin-bottom:8px">Credit given: <b>₹${inr(sum('credit'))}</b> · Payments received: <b>₹${inr(sum('payment'))}</b></div><table><tr><th>Date<th>Shop<th>Salesman<th>Type<th class=r>Amount</tr>${ents.map(x=>{const s=by(D.Shops,x.shopId);return `<tr><td>${fd(x.date)}<td><a href=# onclick="openLedger('${s.id}');return false">${s.name||'?'}</a><br><small>${s.address||''}${x.mode?' · '+x.mode:''}${x.note?' · '+x.note:''}</small><td>${sname(x.salesmanId)}<td>${x.type==='credit'?'Credit':'Payment'}<td class=r>${inr(x.amount)}`}).join('')||'<tr><td colspan=5><small>No entries in this period</small>'}</table></div>
+  <div class=card><h3>${ents.length} entries</h3><div style="margin-bottom:8px">Credit given: <b>₹${inr(sum('credit'))}</b> · Payments received: <b>₹${inr(sum('payment'))}</b></div><table><tr><th>Date<th>Shop<th>Salesman<th>Type<th class=r>Amount</tr>${ents.map(x=>{const s=by(D.Shops,x.shopId);return `<tr><td>${fd(x.date)}<td><a href=# onclick="openLedger('${s.id}');return false">${s.name||'?'}</a><br><small>${s.phone?s.phone+' · ':''}${s.address||''}${x.mode?' · '+x.mode:''}${x.note?' · '+x.note:''}</small><td>${sname(x.salesmanId)}<td>${x.type==='credit'?'Credit':'Payment'}<td class=r>${inr(x.amount)}`}).join('')||'<tr><td colspan=5><small>No entries in this period</small>'}</table></div>
   <div class=card><h3>Salesman totals</h3><table><tr><th>Salesman<th class=r>Credit<th class=r>Paid<th class=r>Closing due</tr>${stot(rows).map(([n,a])=>`<tr><td>${n}<td class=r>${inr(a[0])}<td class=r>${inr(a[1])}<td class="r ${a[2]>0?'neg':''}"><b>${inr(a[2])}</b>`).join('')}</table></div>`}
 function pdf(){const rows=repData(),{jsPDF}=window.jspdf,d=new jsPDF();d.setFontSize(14);d.text('Credit Report',14,15);d.setFontSize(10);
   d.text(`${fd(rp.f)} to ${fd(rp.t)}  |  Route: ${rname(rp.r)||'All'}  |  Salesman: ${rp.s?sname(rp.s):'All'}`,14,22);
-  d.autoTable({startY:27,head:[['Shop','Route','Salesman','Credit','Paid','Closing due']],body:rows.map(r=>r.map((v,i)=>i>2?inr(v):v)),styles:{fontSize:9},columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
+  d.autoTable({startY:27,head:[['Shop','Phone','Route','Salesman','Credit','Paid','Closing due']],body:rows.map(r=>r.map((v,i)=>i>3?inr(v):v)),styles:{fontSize:9},columnStyles:{1:{cellWidth:27},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'}}});
   const y=d.lastAutoTable.finalY+10;d.setFontSize(12);d.text('Salesman totals',14,y);
   d.autoTable({startY:y+3,head:[['Salesman','Credit','Paid','Closing due']],body:stot(rows).map(([n,a])=>[n,...a.map(inr)]),styles:{fontSize:9},columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}}});
   dl(d.output('blob'),`report_${rp.f}_to_${rp.t}.pdf`)}
 function xls(){const rows=repData(),w=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Route','Salesman','Credit','Paid','Closing due'],...rows]),'Summary');
-  const e=repEntries().map(t=>[fd(t.date),lab(by(D.Shops,t.shopId)),sname(t.salesmanId),t.type,+t.amount,t.mode,t.note]);
-  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Salesman','Type','Amount','Mode','Note'],...e]),'Entries');
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Shop','Phone','Route','Salesman','Credit','Paid','Closing due'],...rows]),'Summary');
+  const e=repEntries().map(t=>{const s=by(D.Shops,t.shopId);return [fd(t.date),lab(s),String(s.phone||'').trim(),sname(t.salesmanId),t.type,+t.amount,t.mode,t.note]});
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Date','Shop','Phone','Salesman','Type','Amount','Mode','Note'],...e]),'Entries');
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Salesman','Credit','Paid','Closing due'],...stot(rows).map(([n,a])=>[n,...a])]),'Salesman totals');xsave(w,`report_${rp.f}_to_${rp.t}.xlsx`)}
 // ---------- Setup ----------
 function setup(){
